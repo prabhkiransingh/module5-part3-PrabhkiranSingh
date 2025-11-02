@@ -1,0 +1,83 @@
+version: '3.8'
+
+services:
+  # MongoDB service (must start first)
+  mongo:
+    image: mongo:6
+    container_name: module5_mongo-1
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_DATABASE: bank_app
+    volumes:
+      - module_5_part3_u_module_5part_default:/data/db
+    networks:
+      - module_5_part3_u_module_5part_default
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  # Static frontend
+  studentportfolio:
+    build: ./studentportfolio
+    container_name: module5_studentportfolio-1
+    networks:
+      - module_5_part3_u_module_5part_default
+
+  # Flask backend API
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: module_5_part3_u-backend
+    environment:
+      - MONGO_URI=mongodb://mongo:27017/bank_app
+      - SECRET_KEY=supersecretkey
+      - FLASK_RUN_PORT=5000
+    depends_on:
+      mongo:
+        condition: service_healthy
+    networks:
+      - module_5_part3_u_module_5part_default
+
+  # Node.js transactions service
+  transactions:
+    build: ./transactions
+    container_name: module_5_part3_u-transactions
+    environment:
+      - MONGO_URI=mongodb://mongo:27017/bank_app
+      - PORT=3000
+    expose:
+      - "3000"
+    ports:
+      - "3000:3000"
+    depends_on:
+      mongo:
+        condition: service_healthy
+    networks:
+      - module_5_part3_u_module_5part_default
+
+  # NGINX reverse proxy
+  nginx:
+    image: nginx:alpine
+    container_name: module5_nginx
+    depends_on:
+      - backend
+      - transactions
+      - studentportfolio
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    networks:
+      - module_5_part3_u_module_5part_default
+
+# Persistent volume for Mongo
+volumes:
+  module_5_part3_u_module_5part_default:
+
+# Custom network
+networks:
+  module_5_part3_u_module_5part_default:
+    driver: bridge
