@@ -1,83 +1,71 @@
-version: '3.8'
-
 services:
-  # MongoDB service (must start first)
   mongo:
     image: mongo:6
-    container_name: module5_mongo-1
-    restart: unless-stopped
-    environment:
-      MONGO_INITDB_DATABASE: bank_app
+    container_name: mongo
+    ports:
+      - "27017:27017"
     volumes:
-      - module_5_part3_u_module_5part_default:/data/db
+      - mongo_data:/data/db
     networks:
-      - module_5_part3_u_module_5part_default
-    healthcheck:
-      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
-      interval: 10s
-      timeout: 10s
-      retries: 10
+      - prf-net
 
-  # Static frontend
-  studentportfolio:
-    build: ./studentportfolio
-    container_name: module5_studentportfolio-1
-    networks:
-      - module_5_part3_u_module_5part_default
 
-  # Flask backend API
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: module_5_part3_u-backend
+    container_name: backend
     environment:
-      - MONGO_URI=mongodb://mongo:27017/bank_app
-      - SECRET_KEY=supersecretkey
-      - FLASK_RUN_PORT=5000
+      - MONGO_URI=mongodb://mongo:27017/bankdb
+      - SECRET_KEY=supersecret
     depends_on:
-      mongo:
-        condition: service_healthy
+      - mongo
     networks:
-      - module_5_part3_u_module_5part_default
-
-  # Node.js transactions service
-  transactions:
-    build: ./transactions
-    container_name: module_5_part3_u-transactions
-    environment:
-      - MONGO_URI=mongodb://mongo:27017/bank_app
-      - PORT=3000
-    expose:
-      - "3000"
+      - prf-net
     ports:
-      - "3000:3000"
-    depends_on:
-      mongo:
-        condition: service_healthy
-    networks:
-      - module_5_part3_u_module_5part_default
+      - "5001:5000"
 
-  # NGINX reverse proxy
+  transactions:
+    build:
+      context: ./transactions
+      dockerfile: Dockerfile
+    container_name: transactions
+    environment:
+      - MONGO_URI=mongodb://mongo:27017/bankdb
+    depends_on:
+      - mongo
+    networks:
+      - prf-net
+    ports:
+      - "3001:3001"
+
+  studentportfolio:
+    build:
+      context: ./studentportfolio
+      dockerfile: Dockerfile
+    container_name: studentportfolio
+    networks:
+      - prf-net
+    ports:
+      - "8080:80"
+
   nginx:
     image: nginx:alpine
-    container_name: module5_nginx
+    container_name: nginx
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
       - backend
       - transactions
       - studentportfolio
-    ports:
-      - "8080:80"
-    volumes:
-      - ./nginx.conf:/etc/nginx/nginx.conf:ro
     networks:
-      - module_5_part3_u_module_5part_default
+      - prf-net
 
-# Persistent volume for Mongo
 volumes:
-  module_5_part3_u_module_5part_default:
+  mongo_data:
 
-# Custom network
 networks:
-  module_5_part3_u_module_5part_default:
+  prf-net:
     driver: bridge
